@@ -103,30 +103,88 @@
           event.clientY < bounds.top || event.clientY > bounds.bottom) shareDialog.close();
     });
   }
+  function adAccessUrl(value) {
+    try {
+      const url = new URL(value);
+      return /^https?:$/.test(url.protocol) ? url : null;
+    } catch (_) { return null; }
+  }
+
+  function adAccessUrlKey(url) {
+    return url.host.replace(/^www\./, '') + url.pathname.replace(/\/+$/, '') + url.search;
+  }
+
+  function adAccessBodyTargets(content, marked, extraHosts) {
+    const defaultHosts = [
+      'pan.quark.cn', 'pan.baidu.com', 'alipan.com', 'aliyundrive.com', 'cloud.189.cn',
+      '123pan.com', '123684.com', '123865.com', 'pan.xunlei.com', 'pan.uc.cn', '115.com',
+      'caiyun.139.com', 'lanzou.com', 'lanzoui.com', 'lanzoux.com', 'lanzoub.com', 'lanzouw.com',
+      'drive.google.com', 'onedrive.live.com', '1drv.ms', 'dropbox.com', 'mega.nz',
+    ];
+    const downloadHosts = defaultHosts.concat(extraHosts.split(',').filter(Boolean));
+    const knownUrls = new Set(marked.map(link => adAccessUrl(link.href)).filter(Boolean).map(adAccessUrlKey));
+    const downloads = $$('.core-download-url-list', content).filter(list => $('a[href]', list));
+    const labelPattern = /^(?:访问官网|打开官网|官网|官方网站|官方(?:地址|链接|下载|下载地址|下载链接)|下载(?:地址|链接|软件|客户端)?|立即下载|网盘(?:下载|地址|链接)?|(?:百度|夸克|阿里|迅雷|蓝奏云?|天翼|移动|UC|123)网盘|GitHub(?:\s*(?:仓库|源码|地址|链接|Releases))?|(?:开源|项目)(?:官网|主页|地址|仓库|源码)|源码(?:下载|地址|链接|仓库)?)\s*[:：]?$/i;
+
+    const links = $$('a[href]', content).filter(link => {
+      if (link.closest('.core-download-url-list, .ad-slot, pre, code, [hidden]') || link.getAttribute('href').trim().startsWith('#')) return false;
+      if (link.hasAttribute('data-dh-ad-link') || link.hasAttribute('download') || link.closest('.wp-block-file')) return true;
+
+      const href = adAccessUrl(link.href);
+      if (!href) return false;
+      const text = link.textContent.trim();
+      const outbound = href.origin === location.origin && /\/go\/?$/.test(href.pathname) && href.searchParams.has('_');
+      // Older redirect links often display the real destination as their link text.
+      const displayedUrl = outbound && /^(?:https?:\/\/|www\.)\S+$/i.test(text)
+        ? adAccessUrl(text.replace(/^www\./i, 'https://www.')) : null;
+      const target = displayedUrl || href;
+      if (knownUrls.has(adAccessUrlKey(target))) return true;
+      if (/\.(?:exe|msi|dmg|pkg|deb|rpm|appimage|apk|ipa|zip|7z|rar|tgz|tar\.gz)$/i.test(target.pathname)) return true;
+      if (!outbound && href.origin === location.origin) return false;
+      const host = target.hostname.replace(/\.$/, '');
+      if (downloadHosts.some(domain => host === domain || host.endsWith('.' + domain))) return true;
+      if (host === 'github.com' && /^\/[^/]+\/[^/]+\/(?:releases|archive|zipball|tarball)(?:\/|$)/i.test(target.pathname)) return true;
+
+      let previous = link.previousSibling;
+      while (previous && !previous.textContent.trim()) previous = previous.previousSibling;
+      return labelPattern.test(text) || (previous && labelPattern.test(previous.textContent.trim()));
+    });
+    return [...downloads, ...links];
+  }
+
   function initAdAccess() {
     const notice = $('#dh-ad-access-notice');
     if (!notice) return;
     const article = notice.closest('article');
-    const protectedLinks = $$('[data-dh-ad-link]', article);
-    if (!protectedLinks.length) return;
+    const content = $('.entry-content', article);
 
     $('[data-dh-ad-reload]', notice).addEventListener('click', () => location.reload());
-    const googlefc = window.googlefc = window.googlefc || {};
-    const queue = googlefc.callbackQueue = googlefc.callbackQueue || [];
-    if (typeof queue.push !== 'function') return;
     try {
+      const googlefc = window.googlefc = window.googlefc || {};
+      const queue = googlefc.callbackQueue = googlefc.callbackQueue || [];
       queue.push({
         AD_BLOCK_DATA_READY() {
           // Google documents 1 for extension-level blocking and 2 for network-level blocking.
           let status;
           try { status = window.googlefc.getAdBlockerStatus?.(); } catch (_) { return; }
-          if (status !== 1 && status !== 2) return;
+          if ((status !== 1 && status !== 2) || !notice.hidden) return;
 
-          const linkFocused = protectedLinks.includes(document.activeElement);
-          protectedLinks.forEach(link => { link.hidden = true; });
-          $$('[data-dh-ad-link-replacement]', article).forEach(link => { link.hidden = false; });
+          const topLinks = $$('.article-actions [data-dh-ad-link]', article);
+          const bodyTargets = content ? adAccessBodyTargets(content, topLinks, notice.dataset.downloadHosts || '') : [];
+          const protectedItems = [...topLinks, ...bodyTargets];
+          if (!protectedItems.length) return;
+
+          const moveFocus = protectedItems.some(item => item.contains(document.activeElement));
+          for (const item of bodyTargets) {
+            const replacement = document.createElement('a');
+            replacement.href = '#dh-ad-access-notice';
+            replacement.textContent = '查看链接解锁说明';
+            replacement.setAttribute('data-dh-ad-link-replacement', '');
+            item.insertAdjacentElement('afterend', replacement);
+          }
+          for (const item of protectedItems) item.hidden = true;
           notice.hidden = false;
-          if (linkFocused) notice.focus();
+          if (moveFocus) notice.focus();
         },
       });
     } catch (_) { /* A broken recovery tag leaves links available. */ }
