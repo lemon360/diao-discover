@@ -103,6 +103,35 @@
           event.clientY < bounds.top || event.clientY > bounds.bottom) shareDialog.close();
     });
   }
+  function initAdAccess() {
+    const notice = $('#dh-ad-access-notice');
+    if (!notice) return;
+    const article = notice.closest('article');
+    const protectedLinks = $$('[data-dh-ad-link]', article);
+    if (!protectedLinks.length) return;
+
+    $('[data-dh-ad-reload]', notice).addEventListener('click', () => location.reload());
+    const googlefc = window.googlefc = window.googlefc || {};
+    const queue = googlefc.callbackQueue = googlefc.callbackQueue || [];
+    if (typeof queue.push !== 'function') return;
+    try {
+      queue.push({
+        AD_BLOCK_DATA_READY() {
+          // Google documents 1 for extension-level blocking and 2 for network-level blocking.
+          let status;
+          try { status = window.googlefc.getAdBlockerStatus?.(); } catch (_) { return; }
+          if (status !== 1 && status !== 2) return;
+
+          const linkFocused = protectedLinks.includes(document.activeElement);
+          protectedLinks.forEach(link => { link.hidden = true; });
+          $$('[data-dh-ad-link-replacement]', article).forEach(link => { link.hidden = false; });
+          notice.hidden = false;
+          if (linkFocused) notice.focus();
+        },
+      });
+    } catch (_) { /* A broken recovery tag leaves links available. */ }
+  }
+  initAdAccess();
   function renderVote(id,data){$$(`[data-vote="${id}"]`).forEach(b=>{b.classList.toggle('is-active',data.active);b.setAttribute('aria-pressed',String(data.active));$('span',b).textContent=data.count>=1000?`${(data.count/1000).toFixed(1)}k`:String(data.count);});}
   let guestVoteToken='';
   async function voteFetch(path, options = {}) {

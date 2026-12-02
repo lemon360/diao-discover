@@ -7,7 +7,7 @@ function dh_defaults() {
         'announcement' => '保持好奇，探索开源的无限可能', 'per_page' => 12, 'excluded_categories' => '',
         'featured_ids' => '', 'editorial_categories' => '', 'editorial_widget_default' => 1, 'github_sync' => 1, 'votes' => 1, 'bookmarks' => 1, 'share' => 1,
         'seo' => 1, 'seo_title' => '', 'seo_description' => '屌软件：发现值得使用的免费软件、GitHub 开源项目、实用工具与软件教程。',
-        'social_image' => '', 'adsense_publisher' => '', 'ad_enabled' => 0, 'ad_interval' => 4, 'ad_content_enabled' => 1, 'ad_content_after' => 3,
+        'social_image' => '', 'adsense_publisher' => '', 'ad_enabled' => 0, 'ad_access_enabled' => 0, 'ad_recovery_code' => '', 'ad_interval' => 4, 'ad_content_enabled' => 1, 'ad_content_after' => 3,
         'footer_text' => '发现、分享，让好软件被更多人看见。', 'icp' => '', 'icp_url' => 'https://beian.miit.gov.cn/',
         'toolbox_url' => 'https://tool.nihendiao.com/', 'contact_url' => '',
         'sidebar_manifesto' => 1, 'sidebar_community' => 1, 'share_caption' => '好软件，值得分享。',
@@ -93,6 +93,8 @@ function dh_setting_groups() {
         ]],
         'ads' => ['广告管理', [
             'ad_enabled' => ['启用所有已配置广告', 'checkbox'],
+            'ad_access_enabled' => ['确认广告被拦截时限制指定链接', 'checkbox'],
+            'ad_recovery_code' => ['AdSense 广告拦截恢复标签（可选）', 'code'],
             'adsense_publisher' => ['AdSense 发布商 ID（ca-pub-开头）', 'text'], 'ad_interval' => ['列表广告插入位置（第几条之后）', 'number'], 'ad_content_enabled' => ['启用文章正文中广告', 'checkbox'], 'ad_content_after' => ['正文中广告位置（第几个完整段落之后，1–36）', 'number']]],
         'footer' => ['页脚与联系', [
             'footer_text' => ['页脚文字', 'textarea'], 'icp' => ['ICP备案号（留空隐藏）', 'text'],
@@ -182,6 +184,8 @@ function dh_settings_page() {
     <?php if ($id === 'seo'): ?><p class="description">包含 canonical、描述、Open Graph、Twitter Card、结构化数据；沿用 WordPress 核心 sitemap。搜索、收藏与筛选页不参与索引。Yoast、Rank Math、AIOSEO、SEOPress 存在时自动让位。</p><?php endif; ?>
     <?php if ($id === 'ads'): ?>
     <p>使用 AdSense 时，填一次发布商 ID，再为需要的位置选择 AdSense 并填入对应单元 ID。信息流广告还需填入原代码中的 <code>data-ad-layout-key</code>。请移除同页其他广告代码或插件重复输出的 <code>adsbygoogle.js</code>。</p>
+    <p>链接限制需要同时开启广告。检测到拦截后才隐藏文章顶部的官网、GitHub 和下载按钮，以及正文里用 <code>[discover_link url="https://example.com/"]访问官网[/discover_link]</code> 标记的链接。未取得检测状态时照常显示。</p>
+    <p>从 AdSense「隐私权和消息 → 广告拦截恢复」复制官方标签。站点若已通过统计代码或插件加载同一个标签，此处留空。</p>
     <p>已有图片和 HTML 使用「图片 / HTML」模式，HTML 优先。切换模式会保留原设置。正文中广告默认在第 3 个完整独立段落后，正文后的广告位可独立配置。</p>
     <?php foreach (dh_ad_slots() as $slot => $label): $prefix = 'ad_' . $slot . '_'; $reserve = dh_opt($prefix . 'reserve'); ?>
     <h3><?php echo esc_html($label); ?></h3><table class="form-table" role="presentation">

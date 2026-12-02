@@ -3,7 +3,7 @@ Theme Name: 屌软件 Discover
 Theme URI: https://github.com/lemon360/diao-discover
 Author: 屌软件
 Description: 为免费软件与 GitHub 开源项目而设计的轻量发现主题。内置主题设置、SEO、广告、游客推荐、分享、邮件订阅、浏览量及优化安全设置。
-Version: 1.5.0
+Version: 1.5.1
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
@@ -60,3 +60,7 @@ Tags: blog, news, two-columns, three-columns, custom-logo, custom-menu, featured
 
 /* Comment honeypot stays outside the visual and keyboard flow. */
 .dh-comment-trap{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+
+.ad-access-notice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:16px 0;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--soft);color:var(--ink)}
+.ad-access-notice p{margin:4px 0 0;color:var(--body)}
+.ad-access-notice:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
