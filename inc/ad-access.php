@@ -36,12 +36,12 @@ function dh_ad_access_hosts($value) {
 
 function dh_ad_access_notice() {
     ?>
-    <div class="ad-access-notice" id="dh-ad-access-notice" data-download-hosts="<?php echo esc_attr(dh_opt('ad_access_extra_hosts')); ?>" data-ad-probe="<?php echo esc_url(get_theme_file_uri('assets/ads.js') . '?ver=' . DH_VERSION); ?>" data-ad-control="<?php echo esc_url(get_theme_file_uri('assets/access-check.js') . '?ver=' . DH_VERSION); ?>" role="group" aria-labelledby="dh-ad-access-title" aria-describedby="dh-ad-access-description" tabindex="-1" hidden>
+    <div class="ad-access-notice" id="dh-ad-access-notice" data-download-hosts="<?php echo esc_attr(dh_opt('ad_access_extra_hosts')); ?>" data-netdisk-hosts="<?php echo esc_attr(dh_opt('ad_access_netdisk_hosts')); ?>" data-ad-probe="<?php echo esc_url(get_theme_file_uri('assets/ads.js') . '?ver=' . DH_VERSION); ?>" data-ad-control="<?php echo esc_url(get_theme_file_uri('assets/access-check.js') . '?ver=' . DH_VERSION); ?>" role="group" aria-labelledby="dh-ad-access-title" aria-describedby="dh-ad-access-description" tabindex="-1" hidden>
         <div>
-            <strong id="dh-ad-access-title">允许本站广告后查看链接</strong>
-            <p id="dh-ad-access-description">广告帮助我们维持网站运营。请在拦截工具里仅对本站允许广告，然后刷新页面查看官网和下载链接。</p>
+            <strong id="dh-ad-access-title">允许本站广告后查看完整下载链接</strong>
+            <p id="dh-ad-access-description">广告帮助我们维持网站运营。请在拦截工具里仅对本站允许广告，然后刷新页面查看官网和其他下载链接。网盘入口可直接访问。</p>
         </div>
-        <button class="button secondary" type="button" data-dh-ad-reload>刷新页面</button>
+        <button class="button" type="button" data-dh-ad-reload>刷新页面</button>
     </div>
     <?php
 }

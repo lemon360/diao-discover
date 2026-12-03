@@ -114,42 +114,69 @@
     return url.host.replace(/^www\./, '') + url.pathname.replace(/\/+$/, '') + url.search;
   }
 
-  function adAccessBodyTargets(content, marked, extraHosts) {
-    const defaultHosts = [
-      'pan.quark.cn', 'pan.baidu.com', 'alipan.com', 'aliyundrive.com', 'cloud.189.cn',
-      '123pan.com', '123684.com', '123865.com', 'pan.xunlei.com', 'pan.uc.cn', '115.com',
-      'caiyun.139.com', 'lanzou.com', 'lanzoui.com', 'lanzoux.com', 'lanzoub.com', 'lanzouw.com',
-      'drive.google.com', 'onedrive.live.com', '1drv.ms', 'dropbox.com', 'mega.nz',
-    ];
-    const downloadHosts = defaultHosts.concat(extraHosts.split(',').filter(Boolean));
+  function adAccessLinkDetails(link) {
+    const href = adAccessUrl(link.href);
+    const text = link.textContent.trim();
+    const outbound = Boolean(href && href.origin === location.origin && /\/go\/?$/.test(href.pathname) && href.searchParams.has('_'));
+    // The old outbound format often shows the destination as the link text.
+    const displayedUrl = outbound && /^(?:https?:\/\/|www\.)\S+$/i.test(text)
+      ? adAccessUrl(text.replace(/^www\./i, 'https://www.')) : null;
+    return { href, text, outbound, target: displayedUrl || href };
+  }
+
+  function adAccessMatchesHost(url, domains) {
+    const host = url?.hostname.replace(/\.$/, '');
+    return !!host && domains.some(domain => host === domain || host.endsWith('.' + domain));
+  }
+
+  function adAccessPreviousLabel(link) {
+    let previous = link.previousSibling;
+    while (previous && !previous.textContent.trim()) previous = previous.previousSibling;
+    return previous?.nodeName === 'A' ? '' : previous?.textContent.trim() || '';
+  }
+
+  function adAccessIsNetdisk(link, domains) {
+    const { href, text, outbound, target } = adAccessLinkDetails(link);
+    if (adAccessMatchesHost(target, domains)) return true;
+    if (!outbound && !link.closest('.core-download-url-list') && (!href || href.origin === location.origin)) return false;
+    const providerLabel = /^(?:(?:百度|夸克|阿里|迅雷|蓝奏|天翼|移动|UC|123|115)(?:云盘|网盘|云)?|(?:保存到)?网盘|网盘(?:地址|链接))(?:分享|下载)?\s*[:：]?$/i;
+    return [text, link.getAttribute('aria-label') || '', link.title || '', adAccessPreviousLabel(link)]
+      .some(label => providerLabel.test(label.trim()));
+  }
+
+  function adAccessBodyTargets(content, marked, downloadHosts, keepNetdisk) {
     const knownUrls = new Set(marked.map(link => adAccessUrl(link.href)).filter(Boolean).map(adAccessUrlKey));
-    const downloads = $$('.core-download-url-list', content).filter(list => $('a[href]', list));
-    const labelPattern = /^(?:访问官网|打开官网|官网|官方网站|官方(?:地址|链接|下载|下载地址|下载链接)|下载(?:地址|链接|软件|客户端)?|立即下载|网盘(?:下载|地址|链接)?|(?:百度|夸克|阿里|迅雷|蓝奏云?|天翼|移动|UC|123)网盘|GitHub(?:\s*(?:仓库|源码|地址|链接|Releases))?|(?:开源|项目)(?:官网|主页|地址|仓库|源码)|源码(?:下载|地址|链接|仓库)?)\s*[:：]?$/i;
+    const labelPattern = /^(?:访问官网|打开官网|官网|官方网站|官方(?:地址|链接|下载|下载地址|下载链接)|下载(?:地址|链接|软件|客户端)?|立即下载|GitHub(?:\s*(?:仓库|源码|地址|链接|Releases))?|(?:开源|项目)(?:官网|主页|地址|仓库|源码)|源码(?:下载|地址|链接|仓库)?)\s*[:：]?$/i;
+    const downloads = [];
+    for (const list of $$('.core-download-url-list', content)) {
+      const links = $$('a[href]', list);
+      const kept = new Set(links.filter(keepNetdisk));
+      if (links.length && !kept.size) {
+        downloads.push(list);
+        continue;
+      }
+      for (const link of links) {
+        if (kept.has(link)) continue;
+        const row = link.closest('.core-download-item');
+        downloads.push(row && list.contains(row) && !$$('a[href]', row).some(item => kept.has(item)) ? row : link);
+      }
+    }
 
     const links = $$('a[href]', content).filter(link => {
-      if (link.closest('.core-download-url-list, .ad-slot, pre, code, [hidden]') || link.getAttribute('href').trim().startsWith('#')) return false;
+      if (link.closest('.core-download-url-list, .ad-slot, pre, code, [hidden]') ||
+          link.getAttribute('href').trim().startsWith('#') || keepNetdisk(link)) return false;
       if (link.hasAttribute('data-dh-ad-link') || link.hasAttribute('download') || link.closest('.wp-block-file')) return true;
 
-      const href = adAccessUrl(link.href);
+      const { href, text, outbound, target } = adAccessLinkDetails(link);
       if (!href) return false;
-      const text = link.textContent.trim();
-      const outbound = href.origin === location.origin && /\/go\/?$/.test(href.pathname) && href.searchParams.has('_');
-      // Older redirect links often display the real destination as their link text.
-      const displayedUrl = outbound && /^(?:https?:\/\/|www\.)\S+$/i.test(text)
-        ? adAccessUrl(text.replace(/^www\./i, 'https://www.')) : null;
-      const target = displayedUrl || href;
       if (knownUrls.has(adAccessUrlKey(target))) return true;
       if (/\.(?:exe|msi|dmg|pkg|deb|rpm|appimage|apk|ipa|zip|7z|rar|tgz|tar\.gz)$/i.test(target.pathname)) return true;
       if (!outbound && href.origin === location.origin) return false;
-      const host = target.hostname.replace(/\.$/, '');
-      if (downloadHosts.some(domain => host === domain || host.endsWith('.' + domain))) return true;
-      if (host === 'github.com' && /^\/[^/]+\/[^/]+\/(?:releases|archive|zipball|tarball)(?:\/|$)/i.test(target.pathname)) return true;
-
-      let previous = link.previousSibling;
-      while (previous && !previous.textContent.trim()) previous = previous.previousSibling;
-      return labelPattern.test(text) || (previous && labelPattern.test(previous.textContent.trim()));
+      if (adAccessMatchesHost(target, downloadHosts)) return true;
+      if (target.hostname === 'github.com' && /^\/[^/]+\/[^/]+\/(?:releases|archive|zipball|tarball)(?:\/|$)/i.test(target.pathname)) return true;
+      return labelPattern.test(text) || labelPattern.test(adAccessPreviousLabel(link));
     });
-    return [...downloads, ...links];
+    return [...new Set([...downloads, ...links])];
   }
 
   function initAdAccess() {
@@ -178,8 +205,16 @@
         if (moveFocus && first) first.focus();
         return;
       }
-      const topLinks = $$('.article-actions [data-dh-ad-link]', article);
-      const bodyTargets = content ? adAccessBodyTargets(content, topLinks, notice.dataset.downloadHosts || '') : [];
+      const netdiskHosts = [
+        'pan.quark.cn', 'pan.baidu.com', 'alipan.com', 'aliyundrive.com', 'cloud.189.cn',
+        '123pan.com', '123684.com', '123865.com', 'pan.xunlei.com', 'pan.uc.cn', '115.com',
+        'caiyun.139.com', 'lanzou.com', 'lanzoui.com', 'lanzoux.com', 'lanzoub.com', 'lanzouw.com',
+        'drive.google.com', 'onedrive.live.com', '1drv.ms', 'dropbox.com', 'mega.nz',
+      ].concat((notice.dataset.netdiskHosts || '').split(',').filter(Boolean));
+      const keepNetdisk = link => adAccessIsNetdisk(link, netdiskHosts);
+      const topLinks = $$('.article-actions [data-dh-ad-link]', article).filter(link => !keepNetdisk(link));
+      const downloadHosts = (notice.dataset.downloadHosts || '').split(',').filter(Boolean);
+      const bodyTargets = content ? adAccessBodyTargets(content, topLinks, downloadHosts, keepNetdisk) : [];
       const targets = [...new Set([...topLinks, ...bodyTargets])];
       if (!targets.length) return;
       const moveFocus = targets.some(item => item.contains(document.activeElement));

@@ -7,7 +7,7 @@ function dh_defaults() {
         'announcement' => '保持好奇，探索开源的无限可能', 'per_page' => 12, 'excluded_categories' => '',
         'featured_ids' => '', 'editorial_categories' => '', 'editorial_widget_default' => 1, 'github_sync' => 1, 'votes' => 1, 'bookmarks' => 1, 'share' => 1,
         'seo' => 1, 'seo_title' => '', 'seo_description' => '屌软件：发现值得使用的免费软件、GitHub 开源项目、实用工具与软件教程。',
-        'social_image' => '', 'ad_enabled' => 0, 'ad_access_enabled' => 0, 'ad_recovery_code' => '', 'ad_access_extra_hosts' => '', 'ad_interval' => 4, 'ad_content_enabled' => 1, 'ad_content_after' => 3,
+        'social_image' => '', 'ad_enabled' => 0, 'ad_access_enabled' => 0, 'ad_recovery_code' => '', 'ad_access_extra_hosts' => '', 'ad_access_netdisk_hosts' => '', 'ad_interval' => 4, 'ad_content_enabled' => 1, 'ad_content_after' => 3,
         'footer_text' => '发现、分享，让好软件被更多人看见。', 'icp' => '', 'icp_url' => 'https://beian.miit.gov.cn/',
         'toolbox_url' => 'https://tool.nihendiao.com/', 'contact_url' => '',
         'sidebar_manifesto' => 1, 'sidebar_community' => 1, 'share_caption' => '好软件，值得分享。',
@@ -95,7 +95,8 @@ function dh_setting_groups() {
             'ad_enabled' => ['启用所有已配置广告', 'checkbox'],
             'ad_access_enabled' => ['检测到广告拦截时隐藏官网和下载区域', 'checkbox'],
             'ad_recovery_code' => ['AdSense 广告拦截恢复标签（可选）', 'code'],
-            'ad_access_extra_hosts' => ['补充下载域名（可选，逗号或换行分隔）', 'textarea'],
+            'ad_access_extra_hosts' => ['补充受限制的下载域名（可选）', 'textarea'],
+            'ad_access_netdisk_hosts' => ['始终显示链接的网盘域名（可选）', 'textarea'],
             'ad_interval' => ['列表广告插入位置（第几条之后）', 'number'], 'ad_content_enabled' => ['启用文章正文中广告', 'checkbox'], 'ad_content_after' => ['正文中广告位置（第几个完整段落之后，1–36）', 'number']]],
         'footer' => ['页脚与联系', [
             'footer_text' => ['页脚文字', 'textarea'], 'icp' => ['ICP备案号（留空隐藏）', 'text'],
@@ -131,7 +132,9 @@ function dh_sanitize_options($input) {
         $clean[$key] = implode(',', array_slice(array_unique($ids), 0, $key === 'featured_ids' ? 3 : 100));
     }
     $old = get_option('dh_options', []);
-    $clean['ad_access_extra_hosts'] = dh_ad_access_hosts($clean['ad_access_extra_hosts']);
+    foreach (['ad_access_extra_hosts', 'ad_access_netdisk_hosts'] as $key) {
+        $clean[$key] = dh_ad_access_hosts($clean[$key]);
+    }
     foreach (dh_ad_slots() as $slot => $label) {
         $key = 'ad_' . $slot . '_';
         $legacy_form = !array_key_exists($key . 'enabled', $input) && array_key_exists($key . 'provider', $input);
@@ -177,7 +180,8 @@ function dh_settings_page() {
     <?php if ($id === 'seo'): ?><p class="description">包含 canonical、描述、Open Graph、Twitter Card、结构化数据；沿用 WordPress 核心 sitemap。搜索、收藏与筛选页不参与索引。Yoast、Rank Math、AIOSEO、SEOPress 存在时自动让位。</p><?php endif; ?>
     <?php if ($id === 'ads'): ?>
     <p>粘贴完整广告代码即可，不需要单独填写发布商或单元参数。自动广告需在 AdSense 后台启用；广告高度由代码和浏览器自适应。</p>
-    <p>开启链接限制后，确认拦截时隐藏官网、下载链接和下载区。管理员及文章编辑者不受限制，请使用未登录窗口验证。网络失败或检测未知时不限制访问。</p>
+    <p>确认广告被拦截时，主题隐藏官网、GitHub 和普通下载链接，并保留常见网盘入口。正文链接、站内跳转和 Core Download 的网盘按钮会自动识别。</p>
+    <p>可补充受限制的下载域名，或添加始终显示链接的网盘域名。填写纯域名，多个域名用逗号或换行分隔。网盘豁免优先。请用未登录窗口验证。</p>
     <p>官方恢复标签可选；未配置时仍会进行本地检测。原有广告配置自动兼容，关闭广告位不删除代码。</p>
     <?php foreach (dh_ad_slots() as $slot => $label): $prefix = 'ad_' . $slot . '_'; ?>
     <h3><?php echo esc_html($label); ?></h3><table class="form-table" role="presentation">
