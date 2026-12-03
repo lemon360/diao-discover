@@ -7,7 +7,7 @@ function dh_defaults() {
         'announcement' => '保持好奇，探索开源的无限可能', 'per_page' => 12, 'excluded_categories' => '',
         'featured_ids' => '', 'editorial_categories' => '', 'editorial_widget_default' => 1, 'github_sync' => 1, 'votes' => 1, 'bookmarks' => 1, 'share' => 1,
         'seo' => 1, 'seo_title' => '', 'seo_description' => '屌软件：发现值得使用的免费软件、GitHub 开源项目、实用工具与软件教程。',
-        'social_image' => '', 'adsense_publisher' => '', 'ad_enabled' => 0, 'ad_access_enabled' => 0, 'ad_recovery_code' => '', 'ad_access_extra_hosts' => '', 'ad_interval' => 4, 'ad_content_enabled' => 1, 'ad_content_after' => 3,
+        'social_image' => '', 'ad_enabled' => 0, 'ad_access_enabled' => 0, 'ad_recovery_code' => '', 'ad_access_extra_hosts' => '', 'ad_interval' => 4, 'ad_content_enabled' => 1, 'ad_content_after' => 3,
         'footer_text' => '发现、分享，让好软件被更多人看见。', 'icp' => '', 'icp_url' => 'https://beian.miit.gov.cn/',
         'toolbox_url' => 'https://tool.nihendiao.com/', 'contact_url' => '',
         'sidebar_manifesto' => 1, 'sidebar_community' => 1, 'share_caption' => '好软件，值得分享。',
@@ -93,10 +93,10 @@ function dh_setting_groups() {
         ]],
         'ads' => ['广告管理', [
             'ad_enabled' => ['启用所有已配置广告', 'checkbox'],
-            'ad_access_enabled' => ['确认广告被拦截时限制指定链接', 'checkbox'],
+            'ad_access_enabled' => ['检测到广告拦截时隐藏官网和下载区域', 'checkbox'],
             'ad_recovery_code' => ['AdSense 广告拦截恢复标签（可选）', 'code'],
             'ad_access_extra_hosts' => ['补充下载域名（可选，逗号或换行分隔）', 'textarea'],
-            'adsense_publisher' => ['AdSense 发布商 ID（ca-pub-开头）', 'text'], 'ad_interval' => ['列表广告插入位置（第几条之后）', 'number'], 'ad_content_enabled' => ['启用文章正文中广告', 'checkbox'], 'ad_content_after' => ['正文中广告位置（第几个完整段落之后，1–36）', 'number']]],
+            'ad_interval' => ['列表广告插入位置（第几条之后）', 'number'], 'ad_content_enabled' => ['启用文章正文中广告', 'checkbox'], 'ad_content_after' => ['正文中广告位置（第几个完整段落之后，1–36）', 'number']]],
         'footer' => ['页脚与联系', [
             'footer_text' => ['页脚文字', 'textarea'], 'icp' => ['ICP备案号（留空隐藏）', 'text'],
             'icp_url' => ['备案查询地址', 'url'], 'contact_url' => ['自定义投稿页面 URL（留空使用内置审核投稿）', 'url'],
@@ -131,27 +131,17 @@ function dh_sanitize_options($input) {
         $clean[$key] = implode(',', array_slice(array_unique($ids), 0, $key === 'featured_ids' ? 3 : 100));
     }
     $old = get_option('dh_options', []);
-    $clean['adsense_publisher'] = dh_adsense_publisher($clean['adsense_publisher']);
     $clean['ad_access_extra_hosts'] = dh_ad_access_hosts($clean['ad_access_extra_hosts']);
     foreach (dh_ad_slots() as $slot => $label) {
         $key = 'ad_' . $slot . '_';
-        $provider = sanitize_key($input[$key . 'provider'] ?? 'legacy');
-        $format = sanitize_key($input[$key . 'format'] ?? 'display');
-        $clean[$key . 'provider'] = in_array($provider, ['legacy', 'adsense', 'off'], true) ? $provider : 'legacy';
-        $clean[$key . 'format'] = isset(dh_adsense_formats($slot)[$format]) ? $format : 'display';
-        $clean[$key . 'unit'] = dh_adsense_unit($input[$key . 'unit'] ?? '');
-        $clean[$key . 'layout_key'] = dh_adsense_layout_key($input[$key . 'layout_key'] ?? '');
-        $reserve = $input[$key . 'reserve'] ?? '';
-        $clean[$key . 'reserve'] = is_numeric($reserve) ? max(0, min(600, (int) $reserve)) : dh_adsense_default_height($slot);
-        if ($clean[$key . 'provider'] === 'adsense' && (!$clean['adsense_publisher'] || !$clean[$key . 'unit'] ||
-            ($clean[$key . 'format'] === 'in-feed' && !$clean[$key . 'layout_key']))) {
-            add_settings_error('dh_options', $key . 'config', $label . '的 AdSense 配置不完整，请检查发布商 ID、单元 ID 和信息流布局键。');
-        }
+        $legacy_form = !array_key_exists($key . 'enabled', $input) && array_key_exists($key . 'provider', $input);
+        $clean[$key . 'enabled'] = $legacy_form ? (int) dh_ad_slot_enabled($slot, $input) : (empty($input[$key . 'enabled']) ? 0 : 1);
         foreach (['title', 'image', 'url', 'html'] as $type) {
             $key = 'ad_' . $slot . '_' . $type;
             $value = isset($input[$key]) && is_scalar($input[$key]) ? (string) $input[$key] : '';
             if ($type === 'html') {
-                $clean[$key] = current_user_can('unfiltered_html') && array_key_exists($key, $input) ? $value : ($old[$key] ?? '');
+                $clean[$key] = current_user_can('unfiltered_html') && array_key_exists($key, $input)
+                    ? ($legacy_form ? dh_ad_slot_code($slot, $input) : $value) : dh_ad_slot_code($slot, $old);
             } else { $clean[$key] = in_array($type, ['image', 'url'], true) ? esc_url_raw($value, ['http', 'https']) : sanitize_text_field($value); }
         }
     }
@@ -165,6 +155,7 @@ function dh_settings_page() {
     ?>
     <div class="wrap dh-admin"><style>
     .dh-admin{max-width:1120px}.dh-admin-hero{padding:28px 32px;background:#20252c;color:white;border-radius:12px;margin:24px 0}.dh-admin-hero h1{color:white;font-size:30px;font-weight:700}.dh-admin-hero p{color:#c5cbd3}.dh-admin-nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.dh-admin-nav a{padding:10px 16px;background:white;border:1px solid #ddd;border-radius:7px;text-decoration:none}.dh-admin fieldset{background:white;padding:18px 28px;margin:16px 0;border:1px solid #e1e3e5;border-radius:10px}.dh-admin legend{font-size:18px;font-weight:600;padding:8px}.dh-admin textarea{width:100%;max-width:700px;min-height:85px}.dh-admin .form-table th{width:310px}.dh-admin input[type=text],.dh-admin input[type=url]{width:100%;max-width:700px}.dh-admin .submit{position:sticky;bottom:0;background:#f0f0f1ed;padding:16px;border-top:1px solid #ddd}.dh-admin small{color:#777}
+    @media(max-width:782px){.dh-admin fieldset{padding:14px 12px}.dh-admin .form-table th,.dh-admin .form-table td{display:block;box-sizing:border-box;width:auto;padding:12px 0}.dh-admin input[type=text],.dh-admin input[type=url],.dh-admin textarea{max-width:100%}}
     </style>
     <div class="dh-admin-hero"><h1>屌软件 <span style="color:#ff997e">/ Discover</span></h1><p>轻量、专注、开箱即用。让每一个好软件被发现。</p></div>
     <?php settings_errors(); ?>
@@ -185,34 +176,22 @@ function dh_settings_page() {
     <?php if ($id === 'comments'): ?><p>目前不开评论时请选择「彻底关闭前台评论」，同时拦截直接提交、REST 新增和评论订阅入口；已有记录仍可在后台管理。防护模式不会替你开启文章评论；蜜罐、链接、字数、关键词和频率检查不通过的提交会直接拒绝，不写入垃圾评论库。管理员审核与后台回复保留。</p><p>限流按服务器 REMOTE_ADDR 的摘要计数，不信任任意转发头；反向代理需正确配置真实来源，共享网络可能共用额度。仅限制留言，不屏蔽搜索引擎正常抓取。高频访问、采集及流量攻击还需在服务器/CDN/WAF 设置限流。修改模式后清理页面缓存。</p><?php endif; ?>
     <?php if ($id === 'seo'): ?><p class="description">包含 canonical、描述、Open Graph、Twitter Card、结构化数据；沿用 WordPress 核心 sitemap。搜索、收藏与筛选页不参与索引。Yoast、Rank Math、AIOSEO、SEOPress 存在时自动让位。</p><?php endif; ?>
     <?php if ($id === 'ads'): ?>
-    <p>使用 AdSense 时，填一次发布商 ID，再为需要的位置选择 AdSense 并填入对应单元 ID。信息流广告还需填入原代码中的 <code>data-ad-layout-key</code>。请移除同页其他广告代码或插件重复输出的 <code>adsbygoogle.js</code>。</p>
-    <p>链接限制需要同时开启广告。检测到拦截后，新旧文章自动按同一规则处理顶部按钮和正文中的链接。正文会识别顶部按钮的重复地址、标注为官网或下载的链接、常见网盘、GitHub Releases 和 Core Download 下载区。照常插入链接即可。</p>
-    <p>站点使用其他下载服务时，可补充对应域名，例如 <code>files.example.com</code>。未取得拦截检测结果时，链接照常显示。</p>
-    <p>从 AdSense「隐私权和消息 → 广告拦截恢复」复制官方标签。站点若已通过统计代码或插件加载同一个标签，此处留空。</p>
-    <p>已有图片和 HTML 使用「图片 / HTML」模式，HTML 优先。切换模式会保留原设置。正文中广告默认在第 3 个完整独立段落后，正文后的广告位可独立配置。</p>
-    <?php foreach (dh_ad_slots() as $slot => $label): $prefix = 'ad_' . $slot . '_'; $reserve = dh_opt($prefix . 'reserve'); ?>
+    <p>粘贴完整广告代码即可，不需要单独填写发布商或单元参数。自动广告需在 AdSense 后台启用；广告高度由代码和浏览器自适应。</p>
+    <p>开启链接限制后，确认拦截时隐藏官网、下载链接和下载区。管理员及文章编辑者不受限制，请使用未登录窗口验证。网络失败或检测未知时不限制访问。</p>
+    <p>官方恢复标签可选；未配置时仍会进行本地检测。原有广告配置自动兼容，关闭广告位不删除代码。</p>
+    <?php foreach (dh_ad_slots() as $slot => $label): $prefix = 'ad_' . $slot . '_'; ?>
     <h3><?php echo esc_html($label); ?></h3><table class="form-table" role="presentation">
-    <?php foreach (['provider' => ['广告类型', ['legacy' => '图片 / HTML', 'adsense' => 'Google AdSense', 'off' => '关闭此广告位']], 'format' => ['AdSense 格式', dh_adsense_formats($slot)]] as $type => [$name, $choices]): ?>
-    <tr><th scope="row"><label for="dh-<?php echo esc_attr($prefix . $type); ?>"><?php echo esc_html($name); ?></label></th><td>
-        <select id="dh-<?php echo esc_attr($prefix . $type); ?>" name="dh_options[<?php echo esc_attr($prefix . $type); ?>]">
-        <?php foreach ($choices as $value => $text): ?>
-            <option value="<?php echo esc_attr($value); ?>" <?php selected(dh_opt($prefix . $type) ?: array_key_first($choices), $value); ?>><?php echo esc_html($text); ?></option>
-        <?php endforeach; ?>
-        </select>
+    <tr><th scope="row"><label for="dh-<?php echo esc_attr($prefix); ?>enabled">启用此广告位</label></th><td>
+        <input id="dh-<?php echo esc_attr($prefix); ?>enabled" type="checkbox" name="dh_options[<?php echo esc_attr($prefix); ?>enabled]" value="1" <?php checked(dh_ad_slot_enabled($slot)); ?>>
     </td></tr>
+    <tr><th scope="row"><label for="dh-<?php echo esc_attr($prefix); ?>html">完整广告代码</label></th><td>
+        <textarea class="code" id="dh-<?php echo esc_attr($prefix); ?>html" name="dh_options[<?php echo esc_attr($prefix); ?>html]" rows="6" spellcheck="false" autocorrect="off" autocapitalize="none" <?php disabled(!current_user_can('unfiltered_html')); ?>><?php echo esc_textarea(dh_ad_slot_code($slot)); ?></textarea>
+    </td></tr></table>
+    <details><summary>图片广告（可选）</summary><table class="form-table" role="presentation">
+    <?php foreach (['title' => '图片替代文字', 'image' => '广告图片 URL', 'url' => '广告目标链接'] as $type => $name): $key = $prefix . $type; ?>
+    <tr><th scope="row"><label for="dh-<?php echo esc_attr($key); ?>"><?php echo esc_html($name); ?></label></th><td><input id="dh-<?php echo esc_attr($key); ?>" type="<?php echo $type === 'title' ? 'text' : 'url'; ?>" name="dh_options[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr(dh_opt($key)); ?>"></td></tr>
+    <?php endforeach; ?></table></details>
     <?php endforeach; ?>
-    <tr><th scope="row"><label for="dh-<?php echo esc_attr($prefix); ?>unit">AdSense 广告单元 ID</label></th><td>
-        <input id="dh-<?php echo esc_attr($prefix); ?>unit" type="text" inputmode="numeric" maxlength="20" name="dh_options[<?php echo esc_attr($prefix); ?>unit]" value="<?php echo esc_attr(dh_opt($prefix . 'unit')); ?>">
-    </td></tr>
-    <?php if ($slot === 'feed'): ?>
-    <tr><th scope="row"><label for="dh-<?php echo esc_attr($prefix); ?>layout_key">信息流布局键</label></th><td>
-        <input id="dh-<?php echo esc_attr($prefix); ?>layout_key" type="text" maxlength="160" name="dh_options[<?php echo esc_attr($prefix); ?>layout_key]" value="<?php echo esc_attr(dh_opt($prefix . 'layout_key')); ?>">
-    </td></tr>
-    <?php endif; ?>
-    <tr><th scope="row"><label for="dh-<?php echo esc_attr($prefix); ?>reserve">AdSense 预留最小高度（像素）</label></th><td>
-        <input id="dh-<?php echo esc_attr($prefix); ?>reserve" type="number" min="0" max="600" name="dh_options[<?php echo esc_attr($prefix); ?>reserve]" value="<?php echo esc_attr($reserve === '' ? dh_adsense_default_height($slot) : $reserve); ?>">
-    </td></tr>
-    <?php foreach (['title' => '广告文案 / 图片替代文字', 'image' => '广告图片 URL', 'url' => '广告目标链接', 'html' => '广告 HTML / 脚本'] as $type => $name): $key = 'ad_' . $slot . '_' . $type; ?><tr><th><label for="dh-<?php echo esc_attr($key); ?>"><?php echo esc_html($name); ?></label></th><td><?php if ($type === 'html'): ?><textarea id="dh-<?php echo esc_attr($key); ?>" name="dh_options[<?php echo esc_attr($key); ?>]" <?php disabled(!current_user_can('unfiltered_html')); ?>><?php echo esc_textarea(dh_opt($key)); ?></textarea><?php else: ?><input id="dh-<?php echo esc_attr($key); ?>" type="<?php echo in_array($type, ['image', 'url'], true) ? 'url' : 'text'; ?>" name="dh_options[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr(dh_opt($key)); ?>"><?php endif; ?></td></tr><?php endforeach; ?></table><?php endforeach; ?>
     <?php endif; ?></fieldset><?php endforeach; ?>
     <?php submit_button('保存主题设置'); ?></form></div>
     <?php

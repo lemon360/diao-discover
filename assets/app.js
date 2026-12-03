@@ -156,38 +156,143 @@
     const notice = $('#dh-ad-access-notice');
     if (!notice) return;
     const article = notice.closest('article');
+    if (!article) return;
     const content = $('.entry-content', article);
+    const hiddenItems = new Map();
+    const replacements = [];
+    let officialStatus = null;
+    let locked = false;
+    notice.dataset.adAccessState = 'unknown';
+    $('[data-dh-ad-reload]', notice)?.addEventListener('click', () => location.reload());
 
-    $('[data-dh-ad-reload]', notice).addEventListener('click', () => location.reload());
+    function apply(blocked, source) {
+      notice.dataset.adAccessState = blocked ? 'blocked' : 'allowed';
+      notice.dataset.adAccessSource = source;
+      if (blocked === locked) return;
+      if (!blocked) {
+        const moveFocus = notice.contains(document.activeElement);
+        for (const [item, wasHidden] of hiddenItems) item.hidden = wasHidden;
+        const first = [...hiddenItems.keys()].find(item => !item.hidden && item.matches('a[href]'));
+        hiddenItems.clear(); replacements.splice(0).forEach(item => item.remove());
+        notice.hidden = true; locked = false;
+        if (moveFocus && first) first.focus();
+        return;
+      }
+      const topLinks = $$('.article-actions [data-dh-ad-link]', article);
+      const bodyTargets = content ? adAccessBodyTargets(content, topLinks, notice.dataset.downloadHosts || '') : [];
+      const targets = [...new Set([...topLinks, ...bodyTargets])];
+      if (!targets.length) return;
+      const moveFocus = targets.some(item => item.contains(document.activeElement));
+      for (const item of bodyTargets) {
+        const replacement = document.createElement('a'); replacement.href = '#dh-ad-access-notice';
+        replacement.textContent = '查看链接解锁说明'; replacement.setAttribute('data-dh-ad-link-replacement', '');
+        item.after(replacement); replacements.push(replacement);
+      }
+      for (const item of targets) { hiddenItems.set(item, item.hidden); item.hidden = true; }
+      notice.hidden = false; locked = true;
+      if (moveFocus) notice.focus();
+    }
+
     try {
       const googlefc = window.googlefc = window.googlefc || {};
       const queue = googlefc.callbackQueue = googlefc.callbackQueue || [];
-      queue.push({
-        AD_BLOCK_DATA_READY() {
-          // Google documents 1 for extension-level blocking and 2 for network-level blocking.
-          let status;
-          try { status = window.googlefc.getAdBlockerStatus?.(); } catch (_) { return; }
-          if ((status !== 1 && status !== 2) || !notice.hidden) return;
+      queue.push({ AD_BLOCK_DATA_READY() {
+        let status;
+        try { status = window.googlefc.getAdBlockerStatus?.(); } catch (_) { return; }
+        if (![1, 2, 3].includes(status)) return;
+        officialStatus = status;
+        apply(status === 1 || status === 2, 'google');
+      }});
+    } catch (_) { /* The independent local check still runs if Google's tag is blocked. */ }
 
-          const topLinks = $$('.article-actions [data-dh-ad-link]', article);
-          const bodyTargets = content ? adAccessBodyTargets(content, topLinks, notice.dataset.downloadHosts || '') : [];
-          const protectedItems = [...topLinks, ...bodyTargets];
-          if (!protectedItems.length) return;
+    function watchAdUnits() {
+      // A replacement frame and a hidden, filled ad unit are distinct, positive signals.
+      const frameSelector = 'ins.adsbygoogle[data-ad-status="filled"][data-adsbygoogle-status="done"]'
+        + ' > iframe[data-load-complete="true"]:not([src]):not([srcdoc])';
+      const adHosts = ['googleads.g.doubleclick.net', 'tpc.googlesyndication.com'];
+      let frameId = null;
+      let retry;
+      let deadline;
+      const observer = new MutationObserver(scheduleCheck);
 
-          const moveFocus = protectedItems.some(item => item.contains(document.activeElement));
-          for (const item of bodyTargets) {
-            const replacement = document.createElement('a');
-            replacement.href = '#dh-ad-access-notice';
-            replacement.textContent = '查看链接解锁说明';
-            replacement.setAttribute('data-dh-ad-link-replacement', '');
-            item.insertAdjacentElement('afterend', replacement);
-          }
-          for (const item of protectedItems) item.hidden = true;
-          notice.hidden = false;
-          if (moveFocus) notice.focus();
-        },
+      function scheduleCheck() {
+        if (frameId === null) frameId = requestAnimationFrame(check);
+      }
+      function stop() {
+        observer.disconnect();
+        clearTimeout(retry);
+        clearTimeout(deadline);
+        if (frameId !== null) cancelAnimationFrame(frameId);
+      }
+      function hiddenFilledSlot(slot) {
+        const wrapper = slot.closest('.ad-slot');
+        if (slot.hidden || !['block', 'inline-block'].includes(slot.style.display) ||
+            wrapper.getBoundingClientRect().width <= 0 || getComputedStyle(slot).display !== 'none') return false;
+        return $$('iframe[src]', slot).some(frame => adHosts.includes(adAccessUrl(frame.src)?.hostname));
+      }
+      function check() {
+        frameId = null;
+        if (officialStatus !== null) { stop(); return; }
+        const emptyFrame = $$(frameSelector).some(frame => /^aswift_\d+$/.test(frame.id) && frame.name === frame.id);
+        const hiddenAd = !emptyFrame && $$('.ad-slot ins.adsbygoogle[data-ad-status="filled"]').some(hiddenFilledSlot);
+        if (!emptyFrame && !hiddenAd) return;
+        stop();
+        apply(true, emptyFrame ? 'empty-frame' : 'hidden-ad-unit');
+      }
+
+      observer.observe(document.body, {
+        subtree: true, childList: true, attributes: true,
+        attributeFilter: ['data-ad-status', 'data-adsbygoogle-status', 'data-load-complete'],
       });
-    } catch (_) { /* A broken recovery tag leaves links available. */ }
+      // Check once more after a blocker has had time to apply its cosmetic rules.
+      retry = setTimeout(scheduleCheck, 2300);
+      deadline = setTimeout(stop, 10000);
+      check();
+    }
+
+    function scriptProbe(url, marker) {
+      return new Promise(resolve => {
+        const script = document.createElement('script'); let timer;
+        const done = state => { clearTimeout(timer); script.onload = script.onerror = null; script.remove(); resolve(state); };
+        script.src = url; script.async = true;
+        script.onload = () => done(window[marker] === true ? 'loaded' : 'unknown');
+        script.onerror = () => done('error');
+        timer = setTimeout(() => done('unknown'), 4000);
+        document.head.append(script);
+      });
+    }
+
+    async function localCheck() {
+      const controlElement = document.createElement('div');
+      controlElement.setAttribute('aria-hidden', 'true');
+      controlElement.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;pointer-events:none;';
+      const bait = controlElement.cloneNode();
+      bait.className = 'adsbox ad-banner pub_300x250 text-ad adsbygoogle-box adsbygoogle-wrapper';
+      document.body.append(controlElement, bait);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      const visible = element => element.isConnected && element.getBoundingClientRect().height > 0
+        && getComputedStyle(element).visibility === 'visible';
+      const selectivelyHidden = visible(controlElement) && !visible(bait);
+      controlElement.remove();
+      bait.remove();
+      if (selectivelyHidden) return true;
+      if (officialStatus !== null || locked) return false;
+      const probe = new URL(notice.dataset.adProbe, location.href);
+      const control = new URL(notice.dataset.adControl, location.href);
+      if (probe.origin !== location.origin || control.origin !== location.origin) return false;
+      const [normal, ad] = await Promise.all([scriptProbe(control.href, 'DH_ACCESS_CONTROL'), scriptProbe(probe.href, 'DH_AD_PROBE')]);
+      if (normal !== 'loaded' || ad !== 'error' || !navigator.onLine) return false;
+      // A missing/invalid asset is not evidence of a blocker. Check the neutral route as well.
+      const options = { cache: 'no-store', credentials: 'same-origin' };
+      const [neutral, candidate] = await Promise.allSettled([fetch(control.href, options), fetch(probe.href, options)]);
+      if (neutral.status !== 'fulfilled' || !neutral.value.ok || !(await neutral.value.text()).includes('DH_ACCESS_CONTROL')) return false;
+      if (candidate.status === 'rejected') return true;
+      return candidate.value.ok && (await candidate.value.text()).includes('DH_AD_PROBE');
+    }
+    if (officialStatus === null) watchAdUnits();
+    if (officialStatus === null && !locked) localCheck().then(blocked => {
+      if (officialStatus === null && blocked && !locked) apply(true, 'local');
+    }).catch(() => { /* Unknown or general network failures leave access unchanged. */ });
   }
   initAdAccess();
   function renderVote(id,data){$$(`[data-vote="${id}"]`).forEach(b=>{b.classList.toggle('is-active',data.active);b.setAttribute('aria-pressed',String(data.active));$('span',b).textContent=data.count>=1000?`${(data.count/1000).toFixed(1)}k`:String(data.count);});}

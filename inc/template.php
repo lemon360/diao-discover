@@ -84,15 +84,19 @@ function dh_bookmark_button($id, $label = false) {
     if (dh_opt('bookmarks')) { echo '<button class="' . ($label ? 'button secondary' : 'icon-button bookmark-button') . '" data-bookmark="' . esc_attr($id) . '" aria-label="收藏 ' . esc_attr(dh_title($id)) . '" aria-pressed="false">' . dh_icon('bookmark') . ($label ? '<span>收藏</span>' : '') . '</button>'; }
 }
 function dh_ad($slot) {
-    if (!dh_opt('ad_enabled')) { return; }
-    $provider = dh_opt('ad_' . $slot . '_provider');
-    if ($provider === 'off') { return; }
-    if ($provider === 'adsense') { dh_adsense_render($slot); return; }
-    $html = dh_opt('ad_' . $slot . '_html'); $image = dh_opt('ad_' . $slot . '_image'); $url = dh_opt('ad_' . $slot . '_url'); $title = dh_opt('ad_' . $slot . '_title');
+    if (!dh_opt('ad_enabled') || !dh_ad_slot_enabled($slot) || !dh_adsense_public_page()) { return; }
+    $html = dh_ad_slot_code($slot); $image = dh_opt('ad_' . $slot . '_image'); $url = dh_opt('ad_' . $slot . '_url'); $title = dh_opt('ad_' . $slot . '_title');
     if (!$html && (!$image || !$url)) { return; }
-    echo '<aside class="ad-slot ad-' . esc_attr($slot) . '" aria-label="广告">';
+    $code = $html ? dh_ad_prepare_code($html) : '';
+    if ($html && trim($code) === '') { return; }
+    echo '<aside class="ad-slot ad-' . esc_attr($slot) . ($html ? ' ad-code' : '') . '" aria-label="广告">';
     // Trusted executable markup can only be saved by administrators with unfiltered_html.
-    if ($html) { echo $html; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+    if ($html) {
+        if ($slot === 'sidebar' && str_contains($html, 'adsbygoogle')) {
+            echo '<template id="dh-adsense-sidebar">' . $code . '</template>';
+            add_action('wp_footer', 'dh_adsense_sidebar_init');
+        } else { echo $code; }
+    } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     else { echo '<a href="' . esc_url($url) . '" target="_blank" rel="sponsored noopener nofollow"><img loading="lazy" src="' . esc_url($image) . '" alt="' . esc_attr($title ?: '广告图片') . '"></a>'; }
     echo '</aside>';
 }
