@@ -1,7 +1,7 @@
 <?php
 /** 屌软件 Discover theme. */
 if (!defined('ABSPATH')) { exit; }
-define('DH_VERSION', '1.5.5');
+define('DH_VERSION', '1.5.6');
 foreach (['settings', 'colors', 'software', 'seo', 'community', 'template', 'adsense', 'ad-access', 'content-ads', 'widgets', 'tools', 'comment-guard', 'newsletter', 'insights', 'html-minify'] as $module) {
     require_once get_template_directory() . '/inc/' . $module . '.php';
 }

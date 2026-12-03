@@ -138,7 +138,7 @@
   function adAccessIsNetdisk(link, domains) {
     const { href, text, outbound, target } = adAccessLinkDetails(link);
     if (adAccessMatchesHost(target, domains)) return true;
-    if (!outbound && !link.closest('.core-download-url-list') && (!href || href.origin === location.origin)) return false;
+    if (!outbound && (!href || href.origin === location.origin)) return false;
     const providerLabel = /^(?:(?:百度|夸克|阿里|迅雷|蓝奏|天翼|移动|UC|123|115)(?:云盘|网盘|云)?|(?:保存到)?网盘|网盘(?:地址|链接))(?:分享|下载)?\s*[:：]?$/i;
     return [text, link.getAttribute('aria-label') || '', link.title || '', adAccessPreviousLabel(link)]
       .some(label => providerLabel.test(label.trim()));
@@ -147,23 +147,8 @@
   function adAccessBodyTargets(content, marked, downloadHosts, keepNetdisk) {
     const knownUrls = new Set(marked.map(link => adAccessUrl(link.href)).filter(Boolean).map(adAccessUrlKey));
     const labelPattern = /^(?:访问官网|打开官网|官网|官方网站|官方(?:地址|链接|下载|下载地址|下载链接)|下载(?:地址|链接|软件|客户端)?|立即下载|GitHub(?:\s*(?:仓库|源码|地址|链接|Releases))?|(?:开源|项目)(?:官网|主页|地址|仓库|源码)|源码(?:下载|地址|链接|仓库)?)\s*[:：]?$/i;
-    const downloads = [];
-    for (const list of $$('.core-download-url-list', content)) {
-      const links = $$('a[href]', list);
-      const kept = new Set(links.filter(keepNetdisk));
-      if (links.length && !kept.size) {
-        downloads.push(list);
-        continue;
-      }
-      for (const link of links) {
-        if (kept.has(link)) continue;
-        const row = link.closest('.core-download-item');
-        downloads.push(row && list.contains(row) && !$$('a[href]', row).some(item => kept.has(item)) ? row : link);
-      }
-    }
-
-    const links = $$('a[href]', content).filter(link => {
-      if (link.closest('.core-download-url-list, .ad-slot, pre, code, [hidden]') ||
+    return $$('a[href]', content).filter(link => {
+      if (link.closest('.core-download-warp, .core-download-wrap, .core-download-url-list, .ad-slot, pre, code, [hidden]') ||
           link.getAttribute('href').trim().startsWith('#') || keepNetdisk(link)) return false;
       if (link.hasAttribute('data-dh-ad-link') || link.hasAttribute('download') || link.closest('.wp-block-file')) return true;
 
@@ -176,7 +161,6 @@
       if (target.hostname === 'github.com' && /^\/[^/]+\/[^/]+\/(?:releases|archive|zipball|tarball)(?:\/|$)/i.test(target.pathname)) return true;
       return labelPattern.test(text) || labelPattern.test(adAccessPreviousLabel(link));
     });
-    return [...new Set([...downloads, ...links])];
   }
 
   function initAdAccess() {
