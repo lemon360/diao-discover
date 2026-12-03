@@ -16,6 +16,14 @@ function dh_tool_groups() {
             'security_headers' => ['添加基础安全响应头', 'checkbox', 1, '补充 nosniff 和 strict-origin-when-cross-origin；尊重已有响应头，不强制 CSP，避免阻断广告和第三方资源。'],
             'disable_app_passwords' => ['禁用应用程序密码', 'checkbox', 0, '可选：会影响依赖应用程序密码的 REST 发布、自动化和外部客户端。已有密码不删除，关闭本项可恢复。'],
         ]],
+        'scrape' => ['防采集', [
+            'scrape_rest_mode' => ['匿名文章 API', 'select', 'off', '建议先用摘要模式。整站网页、RSS、地图和主题接口照常工作。启用后清理旧的 REST 响应缓存。', [
+                'off' => '保持原样',
+                'summary' => '仅返回摘要与文章信息',
+                'login' => '只允许登录用户读取',
+            ]],
+            'scrape_agents' => ['已知采集器标识', 'textarea', '', '每行填一个完整的 User-Agent 产品名，例如 ExampleCollector。只对指定标识的匿名文章、列表、搜索、Feed 和文章 API 请求返回 403。请根据访问日志填写。'],
+        ]],
         'performance' => ['性能与功能清理', [
             'html_minify' => ['压缩前台 HTML 源码', 'checkbox', 0, '保守清理标签间的空白，保留脚本、样式、代码块、文本域及注释。不是 HTTP gzip；如与插件布局冲突可关闭并清缓存。'],
             'disable_emojis' => ['移除 Emoji 兼容脚本与样式', 'checkbox', 1, '保留浏览器原生 Emoji 显示。'],
@@ -50,7 +58,20 @@ function dh_sanitize_tools($input) {
     foreach (dh_tool_groups() as $group) {
         foreach ($group[1] as $key => $field) {
             $value = isset($input[$key]) && is_scalar($input[$key]) ? $input[$key] : '';
-            $clean[$key] = $field[1] === 'checkbox' ? (empty($value) ? 0 : 1) : max($field[4][0], min($field[4][1], is_numeric($value) ? (int) $value : $field[2]));
+            switch ($field[1]) {
+                case 'checkbox':
+                    $clean[$key] = empty($value) ? 0 : 1;
+                    break;
+                case 'select':
+                    $clean[$key] = array_key_exists((string) $value, $field[4]) ? (string) $value : $field[2];
+                    break;
+                case 'textarea':
+                    $clean[$key] = implode("\n", dh_scrape_agent_tokens((string) $value));
+                    break;
+                case 'number':
+                    $clean[$key] = max($field[4][0], min($field[4][1], is_numeric($value) ? (int) $value : $field[2]));
+                    break;
+            }
         }
     }
     return $clean;
@@ -66,7 +87,24 @@ function dh_tools_page() {
     <nav><?php foreach (dh_tool_groups() as $id => $group): ?><a href="#tools-<?php echo esc_attr($id); ?>"><?php echo esc_html($group[0]); ?></a><?php endforeach; ?></nav>
     <form method="post" action="options.php"><?php settings_fields('dh_tools_settings'); ?>
     <?php foreach (dh_tool_groups() as $id => $group): ?><fieldset id="tools-<?php echo esc_attr($id); ?>"><legend><?php echo esc_html($group[0]); ?></legend><table class="form-table" role="presentation">
-    <?php foreach ($group[1] as $key => $field): ?><tr><th scope="row"><label for="tools-<?php echo esc_attr($key); ?>"><?php echo esc_html($field[0]); ?></label></th><td><?php if ($field[1] === 'checkbox'): ?><input type="checkbox" id="tools-<?php echo esc_attr($key); ?>" aria-label="<?php echo esc_attr($field[0]); ?>" name="dh_tools[<?php echo esc_attr($key); ?>]" value="1" <?php checked(dh_tool_opt($key), 1); ?>><?php else: ?><input type="number" id="tools-<?php echo esc_attr($key); ?>" name="dh_tools[<?php echo esc_attr($key); ?>]" min="<?php echo esc_attr($field[4][0]); ?>" max="<?php echo esc_attr($field[4][1]); ?>" value="<?php echo esc_attr(dh_tool_opt($key)); ?>"><?php endif; ?><p class="description"><?php echo esc_html($field[3]); ?></p></td></tr><?php endforeach; ?></table></fieldset><?php endforeach; ?>
+    <?php foreach ($group[1] as $key => $field): $value = dh_tool_opt($key); $field_id = 'tools-' . $key; ?>
+    <tr><th scope="row"><label for="<?php echo esc_attr($field_id); ?>"><?php echo esc_html($field[0]); ?></label></th><td>
+        <?php if ($field[1] === 'checkbox'): ?>
+            <input type="checkbox" id="<?php echo esc_attr($field_id); ?>" name="dh_tools[<?php echo esc_attr($key); ?>]" value="1" <?php checked($value, 1); ?>>
+        <?php elseif ($field[1] === 'select'): ?>
+            <select id="<?php echo esc_attr($field_id); ?>" name="dh_tools[<?php echo esc_attr($key); ?>]" aria-describedby="<?php echo esc_attr($field_id . '-description'); ?>">
+                <?php foreach ($field[4] as $option => $label): ?>
+                    <option value="<?php echo esc_attr($option); ?>" <?php selected($value, $option); ?>><?php echo esc_html($label); ?></option>
+                <?php endforeach; ?>
+            </select>
+        <?php elseif ($field[1] === 'textarea'): ?>
+            <textarea class="large-text code" id="<?php echo esc_attr($field_id); ?>" name="dh_tools[<?php echo esc_attr($key); ?>]" rows="5" spellcheck="false" aria-describedby="<?php echo esc_attr($field_id . '-description'); ?>"><?php echo esc_textarea($value); ?></textarea>
+        <?php else: ?>
+            <input type="number" id="<?php echo esc_attr($field_id); ?>" name="dh_tools[<?php echo esc_attr($key); ?>]" min="<?php echo esc_attr($field[4][0]); ?>" max="<?php echo esc_attr($field[4][1]); ?>" value="<?php echo esc_attr($value); ?>">
+        <?php endif; ?>
+        <p class="description" id="<?php echo esc_attr($field_id . '-description'); ?>"><?php echo esc_html($field[3]); ?></p>
+    </td></tr>
+    <?php endforeach; ?></table></fieldset><?php endforeach; ?>
     <?php submit_button('保存优化与安全设置'); ?></form></div>
     <?php
 }
