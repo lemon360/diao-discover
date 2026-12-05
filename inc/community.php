@@ -120,7 +120,7 @@ add_action('pre_get_posts', function ($query) {
     if ($query->is_home() || $query->is_archive() || $query->is_search()) { $query->set('posts_per_page', (int) dh_opt('per_page')); }
     if ($query->is_search()) { $query->set('post_type', 'post'); }
     $editorial_archive = $query->is_category() && ($term = $query->get_queried_object()) && in_array((int) $term->term_id, dh_editorial_categories(), true);
-    if ($query->is_home() || $query->is_search() || ($query->is_archive() && !$editorial_archive)) {
+    if (!$query->is_search() && ($query->is_home() || ($query->is_archive() && !$editorial_archive))) {
         $query->set('category__not_in', dh_app_excluded_categories());
     }
     if (isset($_GET['saved']) && $query->is_home()) {
