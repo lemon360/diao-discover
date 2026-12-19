@@ -28,14 +28,6 @@ function dh_summary($id = 0) { $id = $id ?: get_the_ID(); return dh_meta('summar
 function dh_number($number) { return $number >= 1000 ? rtrim(rtrim(number_format($number / 1000, 1), '0'), '.') . 'k' : number_format_i18n($number); }
 function dh_submit_url() { return dh_opt('contact_url') ?: add_query_arg('dh_submit', '1', home_url('/')); }
 function dh_newsletter_url() { return add_query_arg('dh_newsletter', '1', home_url('/')); }
-function dh_manifesto_url() {
-    switch (dh_opt('manifesto_target')) {
-        case 'newsletter': return dh_opt('mail_enabled') ? dh_newsletter_url() : '';
-        case 'rss': return dh_feed_available() ? get_feed_link() : '';
-        case 'custom': return dh_opt('manifesto_url');
-        default: return '';
-    }
-}
 function dh_product_icon($id = 0, $size = 'dh-icon') {
     $id = $id ?: get_the_ID();
     $colors = ['#e9e7fd', '#e4f1e7', '#fff0dc', '#e3edff', '#ffe8e5', '#e3f4f0'];

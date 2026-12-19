@@ -11,8 +11,7 @@ function dh_defaults() {
         'footer_text' => '发现、分享，让好软件被更多人看见。', 'icp' => '', 'icp_url' => 'https://beian.miit.gov.cn/',
         'toolbox_url' => 'https://tool.nihendiao.com/', 'contact_url' => '',
         'sidebar_manifesto' => 1, 'sidebar_community' => 1, 'share_caption' => '好软件，值得分享。',
-        'manifesto_kicker' => 'A LITTLE BETTER, EVERY DAY', 'manifesto_title' => "好工具，\n让生活简单一点。", 'manifesto_text' => "不用昂贵，也可以很好用。\n发现那些认真解决问题的软件。",
-        'manifesto_button' => '订阅最新发现', 'manifesto_target' => 'newsletter', 'manifesto_url' => '',
+        'sidebar_category' => 0, 'sidebar_category_count' => 3,
         'community_title' => '开源，让好想法走得更远。', 'community_text' => "如果一个项目帮到了你，\n也别忘了给作者一颗 Star。", 'community_button' => '去 GitHub 探索', 'community_url' => 'https://github.com/',
         'mail_enabled' => 1, 'mail_title' => '好软件，送到你的邮箱。', 'mail_description' => '订阅最新软件发现。确认邮箱后接收新文章通知，随时可以退订。',
         'mail_notify_posts' => 1, 'mail_include_editorial' => 0, 'mail_sender_name' => '', 'mail_sender_email' => '', 'mail_batch_size' => 5,
@@ -49,11 +48,9 @@ function dh_setting_groups() {
             'bookmarks' => ['启用本机收藏', 'checkbox'], 'share' => ['启用分享按钮', 'checkbox'],
         ]],
         'sidebar' => ['侧栏与文案', [
-            'sidebar_manifesto' => ['显示右侧「好工具，让生活简单一点」介绍卡片', 'checkbox'],
-            'manifesto_kicker' => ['介绍卡片 · 顶部小字（留空隐藏）', 'text'], 'manifesto_title' => ['介绍卡片 · 标题（支持换行）', 'textarea'],
-            'manifesto_text' => ['介绍卡片 · 正文（支持换行）', 'textarea'], 'manifesto_button' => ['介绍卡片 · 按钮文字', 'text'],
-            'manifesto_target' => ['介绍卡片 · 按钮功能', 'select', ['newsletter' => '邮件订阅', 'rss' => 'RSS 订阅', 'custom' => '自定义链接', 'none' => '隐藏按钮']],
-            'manifesto_url' => ['介绍卡片 · 自定义链接 URL', 'url'],
+            'sidebar_manifesto' => ['显示右侧顶部分类文章卡片', 'checkbox'],
+            'sidebar_category' => ['分类文章卡片 · 展示分类（包含子分类）', 'category'],
+            'sidebar_category_count' => ['分类文章卡片 · 展示篇数（1–10）', 'number', [1, 10]],
             'sidebar_community' => ['显示右侧「开源，让好想法走得更远」GitHub 卡片', 'checkbox'],
             'community_title' => ['开源卡片 · 标题', 'text'], 'community_text' => ['开源卡片 · 正文（支持换行）', 'textarea'],
             'community_button' => ['开源卡片 · 按钮文字', 'text'], 'community_url' => ['开源卡片 · 按钮链接', 'url'],
@@ -119,6 +116,7 @@ function dh_sanitize_options($input) {
                 case 'email': $clean[$key] = sanitize_email($value); break;
                 case 'code': $old = get_option('dh_options', []); $clean[$key] = current_user_can('unfiltered_html') && array_key_exists($key, $input) ? $value : ($old[$key] ?? ''); break;
                 case 'color': $clean[$key] = sanitize_hex_color($value) ?: '#b4553d'; break;
+                case 'category': $clean[$key] = max(0, (int) $value); break;
                 case 'select': $clean[$key] = array_key_exists($value, $field[2]) ? $value : array_key_first($field[2]); break;
                 case 'number': $bounds = dh_setting_number_bounds($key, $field); $number = isset($field[2]) ? (is_numeric($value) ? (int) $value : (dh_defaults()[$key] ?? $bounds[0])) : absint($value); $clean[$key] = max($bounds[0], min($bounds[1], $number)); break;
                 default: $clean[$key] = sanitize_text_field($value);
@@ -171,6 +169,8 @@ function dh_settings_page() {
     <tr><th scope="row"><label for="dh-<?php echo esc_attr($key); ?>"><?php echo esc_html($field[0]); ?></label></th><td>
     <?php if (in_array($field[1], ['textarea', 'code'], true)): ?><textarea id="dh-<?php echo esc_attr($key); ?>" class="<?php echo $field[1] === 'code' ? 'code' : ''; ?>" name="dh_options[<?php echo esc_attr($key); ?>]" <?php if ($field[1] === 'code') { disabled(!current_user_can('unfiltered_html')); } ?>><?php echo esc_textarea($value); ?></textarea>
     <?php elseif ($field[1] === 'checkbox'): ?><label><input type="checkbox" id="dh-<?php echo esc_attr($key); ?>" name="dh_options[<?php echo esc_attr($key); ?>]" value="1" <?php checked($value, 1); ?>> 启用</label>
+    <?php elseif ($field[1] === 'category'): ?>
+        <?php wp_dropdown_categories(['id' => 'dh-' . $key, 'name' => 'dh_options[' . $key . ']', 'selected' => absint($value), 'hide_empty' => false, 'hierarchical' => true, 'show_option_none' => '自动选择（文章数量最多的分类）', 'option_none_value' => '0']); ?>
     <?php elseif ($field[1] === 'select'): ?><select id="dh-<?php echo esc_attr($key); ?>" name="dh_options[<?php echo esc_attr($key); ?>]"><?php foreach ($field[2] as $v => $label) { echo '<option value="' . esc_attr($v) . '" ' . selected($v, $value, false) . '>' . esc_html($label) . '</option>'; } ?></select>
     <?php else: ?><input type="<?php echo esc_attr($field[1]); ?>" id="dh-<?php echo esc_attr($key); ?>" name="dh_options[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($value); ?>" <?php if ($field[1] === 'number') { $bounds = dh_setting_number_bounds($key, $field); echo 'min="' . esc_attr($bounds[0]) . '" max="' . esc_attr($bounds[1]) . '"'; } ?>><?php endif; ?>
     </td></tr><?php endforeach; ?></table>

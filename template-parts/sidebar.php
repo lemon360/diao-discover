@@ -1,8 +1,6 @@
 <?php if (!defined('ABSPATH')) { exit; } ?>
 <aside class="right-sidebar" aria-label="精选与分类">
-<?php if (dh_opt('sidebar_manifesto')): ?>
-<section class="sidebar-card manifesto"><?php if (dh_opt('manifesto_kicker')): ?><span class="eyebrow"><?php echo esc_html(dh_opt('manifesto_kicker')); ?></span><?php endif; ?><h2><?php echo nl2br(esc_html(dh_opt('manifesto_title'))); ?></h2><p><?php echo nl2br(esc_html(dh_opt('manifesto_text'))); ?></p><?php if (dh_manifesto_url() && dh_opt('manifesto_button')): ?><a href="<?php echo esc_url(dh_manifesto_url()); ?>"><?php echo esc_html(dh_opt('manifesto_button')); ?> <?php echo dh_icon('arrow'); ?></a><?php endif; ?><div class="manifesto-art" aria-hidden="true"><span>&lt;/&gt;</span><i>✦</i><b>+</b></div></section>
-<?php endif; dh_ad('sidebar'); ?>
+<?php if (dh_opt('sidebar_manifesto')) { get_template_part('template-parts/sidebar-category'); } dh_ad('sidebar'); ?>
 <?php dh_sidebar_widgets(); ?>
 <section class="sidebar-section"><div class="section-heading"><h2>值得再看一眼</h2><?php echo dh_icon('spark'); ?></div><p class="section-caption">从最近的分享中，发现更多可能</p>
 <?php $related = new WP_Query(['posts_per_page' => 4, 'post_status' => 'publish', 'post_type' => 'post', 'ignore_sticky_posts' => true, 'no_found_rows' => true, 'category__not_in' => dh_app_excluded_categories(), 'post__not_in' => is_single() ? [get_queried_object_id()] : [], 'orderby' => 'comment_count']); ?>
