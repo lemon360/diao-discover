@@ -18,7 +18,7 @@ function dh_defaults() {
         'analytics_enabled' => 0, 'analytics_position' => 'footer', 'analytics_code' => '', 'analytics_logged_in' => 0,
         'views_enabled' => 1, 'views_visible' => 1,
         'comment_mode' => 'inherit', 'comment_hide_existing' => 1, 'comment_honeypot' => 1, 'comment_force_moderation' => 1,
-        'comment_hide_url' => 1, 'comment_block_bots' => 1, 'comment_block_rest' => 1, 'comment_limit_rate' => 1,
+        'comment_block_bots' => 1, 'comment_block_rest' => 1, 'comment_limit_rate' => 1,
         'comment_rate_limit' => 5, 'comment_rate_window' => 10, 'comment_interval' => 60, 'comment_max_links' => 1,
         'comment_max_length' => 2000, 'comment_blocked_words' => '',
     ];
@@ -68,13 +68,12 @@ function dh_setting_groups() {
             'views_enabled' => ['启用文章浏览量统计（估算，30 分钟去重）', 'checkbox'], 'views_visible' => ['前台显示浏览量', 'checkbox'],
         ]],
         'comments' => ['评论防护', [
-            'comment_mode' => ['评论模式', 'select', ['inherit' => '沿用 WordPress 原有设置', 'closed' => '彻底关闭前台评论（推荐当前不开评论的网站）', 'guarded' => '开启评论防护（仍遵循原有评论开关）']],
+            'comment_mode' => ['评论模式', 'select', ['inherit' => '沿用 WordPress 原有设置', 'closed' => '彻底关闭前台评论', 'guarded' => '开启评论防护（遵循原有评论开关）', 'guarded_all' => '统一开启文章评论并启用防护（含旧文章）']],
             'comment_hide_existing' => ['关闭模式下隐藏已有评论和评论入口（不删除记录）', 'checkbox'],
             'comment_force_moderation' => ['防护模式：普通评论全部先审核', 'checkbox'],
             'comment_honeypot' => ['防护模式：启用蜜罐和评论表单校验', 'checkbox'],
             'comment_block_bots' => ['防护模式：拒绝常见爬虫标识的评论提交', 'checkbox'],
             'comment_block_rest' => ['防护模式：禁止普通用户通过 REST 新增评论', 'checkbox'],
-            'comment_hide_url' => ['防护模式：移除评论者的网站字段', 'checkbox'],
             'comment_limit_rate' => ['防护模式：按网络来源限制评论提交频率', 'checkbox'],
             'comment_rate_limit' => ['每个来源在时间窗口内最多提交次数', 'number', [1, 30]],
             'comment_rate_window' => ['提交次数统计窗口（分钟）', 'number', [1, 60]],
@@ -176,7 +175,7 @@ function dh_settings_page() {
     </td></tr><?php endforeach; ?></table>
     <?php if ($id === 'newsletter'): ?><p>双重确认：先发确认邮件，点击邮件链接并确认后才会接收新文章通知；每封通知带退订入口。使用 WordPress 发信服务，可在 wp-config.php 配置 DH_SMTP_* 常量接入 SMTP。<a href="<?php echo esc_url(admin_url('themes.php?page=dh-newsletter')); ?>">管理订阅者与查看队列</a>。新通知通过 WP-Cron 分批发送。</p><?php endif; ?>
     <?php if ($id === 'analytics'): ?><p>可粘贴百度、Google Analytics、Umami 等完整代码；仅具备 unfiltered_html 权限的管理员可保存脚本。关闭开关保留代码。浏览量独立统计，不依赖第三方服务。</p><?php endif; ?>
-    <?php if ($id === 'comments'): ?><p>目前不开评论时请选择「彻底关闭前台评论」，同时拦截直接提交、REST 新增和评论订阅入口；已有记录仍可在后台管理。防护模式不会替你开启文章评论；蜜罐、链接、字数、关键词和频率检查不通过的提交会直接拒绝，不写入垃圾评论库。管理员审核与后台回复保留。</p><p>限流按服务器 REMOTE_ADDR 的摘要计数，不信任任意转发头；反向代理需正确配置真实来源，共享网络可能共用额度。仅限制留言，不屏蔽搜索引擎正常抓取。高频访问、采集及流量攻击还需在服务器/CDN/WAF 设置限流。修改模式后清理页面缓存。</p><?php endif; ?>
+    <?php if ($id === 'comments'): ?><p>选择「统一开启文章评论并启用防护」即可开放所有已发布文章的评论，包括以前关闭了评论或超过自动关闭期限的文章。页面仍遵循原有设置，已有文章的数据库评论状态保留；切回原有设置即可恢复各文章的原始状态。游客是否必须登录由 <a href="<?php echo esc_url(admin_url('options-discussion.php')); ?>">设置 → 讨论</a> 控制。</p><p>评论表单已移除网站字段，普通访客提交的额外网址也会被清除。不开评论时可选择「彻底关闭前台评论」，同时拦截直接提交、REST 新增和评论订阅入口。蜜罐、链接、字数、关键词和频率检查不通过的提交会直接拒绝，不写入垃圾评论库。管理员审核与后台回复保留。</p><p>限流按服务器 REMOTE_ADDR 的摘要计数，不信任任意转发头；反向代理需正确配置真实来源，共享网络可能共用额度。仅限制留言，不屏蔽搜索引擎正常抓取。高频访问、采集及流量攻击还需在服务器/CDN/WAF 设置限流。修改模式后清理页面缓存。</p><?php endif; ?>
     <?php if ($id === 'seo'): ?><p class="description">包含 canonical、描述、Open Graph、Twitter Card、结构化数据；沿用 WordPress 核心 sitemap。搜索、收藏与筛选页不参与索引。Yoast、Rank Math、AIOSEO、SEOPress 存在时自动让位。</p><?php endif; ?>
     <?php if ($id === 'ads'): ?>
     <p>粘贴完整广告代码即可，不需要单独填写发布商或单元参数。自动广告需在 AdSense 后台启用；广告高度由代码和浏览器自适应。</p>

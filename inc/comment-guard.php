@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 function dh_comment_mode() { return dh_opt('comment_mode'); }
+function dh_comment_guarded() { return in_array(dh_comment_mode(), ['guarded', 'guarded_all'], true); }
 function dh_comments_hidden() { return dh_comment_mode() === 'closed' && dh_opt('comment_hide_existing') && !is_admin(); }
 function dh_comment_link_visible($id) { return !dh_comments_hidden() && (comments_open($id) || get_comments_number($id) > 0); }
 function dh_native_comment_request() {
@@ -16,17 +17,24 @@ function dh_comment_fail($error) {
 /** Cache-compatible blind-post marker; not authentication or a human-verification token. */
 function dh_comment_form_marker($id) { return hash_hmac('sha256', 'dh-comment-form:' . absint($id), wp_salt('nonce')); }
 add_action('comment_form', function ($id) {
-    if (dh_comment_mode() !== 'guarded' || !dh_opt('comment_honeypot') || current_user_can('moderate_comments')) { return; }
+    if (!dh_comment_guarded() || !dh_opt('comment_honeypot') || current_user_can('moderate_comments')) { return; }
     echo '<input type="hidden" name="dh_comment_form" value="' . esc_attr(dh_comment_form_marker($id)) . '"><div class="dh-comment-trap" aria-hidden="true"><label>请留空<input type="text" name="dh_comment_extra" value="" tabindex="-1" autocomplete="off"></label></div>';
 });
-add_filter('comment_form_default_fields', function ($fields) { if (dh_comment_mode() === 'guarded' && dh_opt('comment_hide_url')) { unset($fields['url']); } return $fields; });
-add_filter('pre_comment_author_url', function ($url) { return dh_comment_mode() === 'guarded' && dh_opt('comment_hide_url') && !current_user_can('moderate_comments') ? '' : $url; });
-add_filter('comments_open', function ($open) { return dh_comment_mode() === 'closed' ? false : $open; }, 999);
+add_filter('comment_form_default_fields', function ($fields) { unset($fields['url']); return $fields; });
+add_filter('pre_comment_author_url', function ($url) { return current_user_can('moderate_comments') ? $url : ''; });
+add_filter('comments_open', function ($open, $id) {
+    if (dh_comment_mode() === 'closed') { return false; }
+    if ($id && dh_comment_mode() === 'guarded_all') {
+        $post = get_post($id);
+        if ($post && $post->post_type === 'post' && $post->post_status === 'publish') { return true; }
+    }
+    return $open;
+}, 999, 2);
 add_filter('pings_open', function ($open) { return dh_comment_mode() === 'closed' ? false : $open; }, 999);
 add_filter('get_comments_number', function ($count) { return dh_comments_hidden() ? 0 : $count; });
 add_filter('feed_links_show_comments_feed', function ($show) { return dh_comment_mode() === 'closed' ? false : $show; });
 add_filter('xmlrpc_methods', function ($methods) {
-    if (in_array(dh_comment_mode(), ['closed', 'guarded'], true)) { unset($methods['wp.newComment']); }
+    if (dh_comment_mode() === 'closed' || dh_comment_guarded()) { unset($methods['wp.newComment']); }
     if (dh_comment_mode() === 'closed') { foreach (array_keys($methods) as $method) { if (str_starts_with($method, 'pingback.')) { unset($methods[$method]); } } }
     return $methods;
 }, 20);
@@ -95,7 +103,7 @@ add_action('init', function () {
 add_filter('pre_comment_approved', function ($approved, $data) {
     if (is_wp_error($approved)) { return $approved; }
     $result = dh_comment_validate($data); if (is_wp_error($result)) { return $result; }
-    if (dh_comment_mode() === 'guarded' && dh_opt('comment_force_moderation') && !current_user_can('moderate_comments') && in_array($data['comment_type'] ?? 'comment', ['', 'comment'], true) && in_array($approved, [0, 1, '0', '1'], true)) { return 0; }
+    if (dh_comment_guarded() && dh_opt('comment_force_moderation') && !current_user_can('moderate_comments') && in_array($data['comment_type'] ?? 'comment', ['', 'comment'], true) && in_array($approved, [0, 1, '0', '1'], true)) { return 0; }
     return $approved;
 }, 9999, 2);
 add_filter('rest_pre_dispatch', function ($result, $server, $request) {
