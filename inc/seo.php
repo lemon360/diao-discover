@@ -6,7 +6,7 @@ function dh_seo_active() {
 add_filter('pre_get_document_title', function ($title) {
     if (!dh_seo_active()) { return $title; }
     if (isset($_GET['dh_newsletter'])) { return '邮件订阅 · ' . dh_opt('brand'); }
-    if (isset($_GET['dh_submit'])) { return '推荐好软件 · ' . dh_opt('brand'); }
+    if (isset($_GET['dh_submit'])) { return (dh_opt('submit_title') ?: '推荐好软件') . ' · ' . dh_opt('brand'); }
     if (isset($_GET['saved']) && is_home()) { return '我的收藏 · ' . dh_opt('brand'); }
     if (is_singular() && dh_meta('seo_title', get_queried_object_id())) { return dh_meta('seo_title', get_queried_object_id()); }
     if (is_front_page() && !is_paged() && dh_opt('seo_title')) { return dh_opt('seo_title'); }

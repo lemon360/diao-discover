@@ -14,6 +14,27 @@ function dh_comment_fail($error) {
     if ($status === 429) { header('Retry-After: ' . max(1, (int) dh_opt('comment_interval'), 60)); }
     wp_die(esc_html($error->get_error_message()), '评论提交未通过', ['response' => $status ?: 400, 'back_link' => true]);
 }
+// Bind the answer to this article without storing per-visitor state in cached pages.
+function dh_comment_math_signature($id, $seed, $answer) {
+    return hash_hmac('sha256', 'comment-math:' . absint($id) . ':' . $seed . ':' . $answer, wp_salt('nonce'));
+}
+add_filter('comment_form_submit_field', function ($field) {
+    if (!dh_comment_guarded() || !dh_opt('comment_captcha') || current_user_can('moderate_comments')) { return $field; }
+    $left = wp_rand(2, 12);
+    $right = wp_rand(1, 9);
+    $seed = bin2hex(random_bytes(12));
+    $signature = dh_comment_math_signature(get_the_ID(), $seed, $left + $right);
+    return '<p class="dh-math"><label for="dh-math-answer">验证码（必填） ' . $left . ' + ' . $right . ' = ?</label>'
+        . '<input id="dh-math-answer" name="dh_math_answer" type="text" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" required autocomplete="off">'
+        . '<input type="hidden" name="dh_math_token" value="' . esc_attr($seed . '.' . $signature) . '"></p>' . $field;
+});
+function dh_comment_math_valid($id) {
+    $token = $_POST['dh_math_token'] ?? '';
+    $answer = $_POST['dh_math_answer'] ?? '';
+    if (!is_string($token) || !preg_match('/^([a-f0-9]{24})[.]([a-f0-9]{64})$/D', $token, $parts)) { return false; }
+    if (!is_string($answer) || !preg_match('/^[0-9]{1,2}$/D', trim($answer))) { return false; }
+    return hash_equals(dh_comment_math_signature($id, $parts[1], (int) $answer), $parts[2]);
+}
 /** Cache-compatible blind-post marker; not authentication or a human-verification token. */
 function dh_comment_form_marker($id) { return hash_hmac('sha256', 'dh-comment-form:' . absint($id), wp_salt('nonce')); }
 add_action('comment_form', function ($id) {
@@ -71,6 +92,9 @@ function dh_comment_validate($data) {
     $id = absint($data['comment_post_ID'] ?? 0);
     if (!$id || !get_post($id) || !comments_open($id)) { return dh_comment_error('dh_comments_closed', '这篇文章暂不接受新评论。', 403); }
     if (dh_opt('comment_block_bots') && preg_match('/bot\b|spider|crawler|crawl\b|headlesschrome|python-requests|curl\//i', (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''))) { return dh_comment_error('dh_comment_bot', '此自动提交未通过校验。', 403); }
+    if (dh_native_comment_request() && dh_comment_guarded() && dh_opt('comment_captcha') && !dh_comment_math_valid($id)) {
+        return dh_comment_error('dh_comment_math', '验证码填写有误，请返回文章核对算式后重新提交。');
+    }
     if (dh_native_comment_request() && dh_opt('comment_honeypot')) {
         $marker = isset($_POST['dh_comment_form']) && is_string($_POST['dh_comment_form']) ? wp_unslash($_POST['dh_comment_form']) : '';
         if (!empty($_POST['dh_comment_extra']) || !preg_match('/^[a-f0-9]{64}$/D', $marker) || !hash_equals(dh_comment_form_marker($id), $marker)) { return dh_comment_error('dh_comment_form', '评论表单校验未通过，请从文章页面重新提交。', 403); }

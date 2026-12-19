@@ -3,7 +3,7 @@ Theme Name: 屌软件 Discover
 Theme URI: https://github.com/lemon360/diao-discover
 Author: 屌软件
 Description: 为免费软件与 GitHub 开源项目而设计的轻量发现主题。内置主题设置、SEO、广告、游客推荐、分享、邮件订阅、浏览量及优化安全设置。
-Version: 1.5.10
+Version: 1.5.11
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
@@ -65,6 +65,15 @@ Tags: blog, news, two-columns, three-columns, custom-logo, custom-menu, featured
 .ad-access-notice strong{display:block;color:var(--accent);font-size:1.15rem;font-weight:800}
 .ad-access-notice p{margin:4px 0 0;color:var(--ink)}
 .ad-access-notice:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* Submission and comment forms */
+.submission-sponsor{display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:20px;margin-bottom:28px;border-radius:var(--radius);background:var(--tint-surface)}
+.submission-sponsor div{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.submission-sponsor h2{font-size:18px;margin:0 0 8px}
+.submission-sponsor p{margin:0;line-height:1.9;font-size:14px;color:var(--body)}
+.submission-sponsor a{margin-inline:auto;max-width:100%}
+.submission-sponsor img{display:block;background:white;padding:6px;max-width:100%;height:auto;border-radius:8px}
+.comment-form .dh-math input{max-width:9em}
 
 /* Category articles in the top sidebar slot. */
 .sidebar-category .section-heading{margin-bottom:14px;align-items:baseline}
