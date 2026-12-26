@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) { exit; }
 function dh_defaults() {
     return [
         'brand' => '屌软件', 'tagline' => '好软件，值得被发现。', 'accent' => '#b4553d', 'color_mode' => 'system',
+        'hero_article_enabled' => 1, 'hero_category' => 0,
         'hero_title' => '发现好软件，打开新可能。', 'hero_text' => '精选免费与开源软件，让每一个灵感，都有趁手的工具。',
         'announcement' => '保持好奇，探索开源的无限可能', 'per_page' => 12, 'excluded_categories' => '',
         'featured_ids' => '', 'editorial_categories' => '', 'editorial_widget_default' => 1, 'github_sync' => 1, 'votes' => 1, 'bookmarks' => 1, 'share' => 1,
@@ -46,7 +47,9 @@ function dh_setting_groups() {
             'announcement' => ['顶部公告（留空隐藏）', 'text'], 'toolbox_url' => ['工具箱链接（留空隐藏）', 'url'],
         ]],
         'home' => ['首页与功能', [
-            'hero_title' => ['首页标题', 'text'], 'hero_text' => ['首页介绍', 'textarea'], 'per_page' => ['每页文章数（6–36）', 'number'],
+            'hero_article_enabled' => ['首页顶部展示最新栏目文章', 'checkbox'],
+            'hero_category' => ['首页推荐分类（含子分类）', 'category', '自动识别「每日一游」'],
+            'hero_title' => ['备用首页标题', 'text'], 'hero_text' => ['备用首页介绍', 'textarea'], 'per_page' => ['每页文章数（6–36）', 'number'],
             'featured_ids' => ['首页精选文章 ID（英文逗号分隔，最多 3 个）', 'text'],
             'excluded_categories' => ['发现列表排除分类 ID（教程/资讯等，含子分类）', 'text'],
             'editorial_categories' => ['教程/资讯分类 ID（逗号分隔；留空自动识别，含子分类）', 'text'],
@@ -187,7 +190,7 @@ function dh_settings_page() {
     <?php if (in_array($field[1], ['textarea', 'code'], true)): ?><textarea id="dh-<?php echo esc_attr($key); ?>" class="<?php echo $field[1] === 'code' ? 'code' : ''; ?>" name="dh_options[<?php echo esc_attr($key); ?>]" <?php if ($field[1] === 'code') { disabled(!current_user_can('unfiltered_html')); } ?>><?php echo esc_textarea($value); ?></textarea>
     <?php elseif ($field[1] === 'checkbox'): ?><label><input type="checkbox" id="dh-<?php echo esc_attr($key); ?>" name="dh_options[<?php echo esc_attr($key); ?>]" value="1" <?php checked($value, 1); ?>> 启用</label>
     <?php elseif ($field[1] === 'category'): ?>
-        <?php wp_dropdown_categories(['id' => 'dh-' . $key, 'name' => 'dh_options[' . $key . ']', 'selected' => absint($value), 'hide_empty' => false, 'hierarchical' => true, 'show_option_none' => '自动选择（文章数量最多的分类）', 'option_none_value' => '0']); ?>
+        <?php wp_dropdown_categories(['id' => 'dh-' . $key, 'name' => 'dh_options[' . $key . ']', 'selected' => absint($value), 'hide_empty' => false, 'hierarchical' => true, 'show_option_none' => $field[2] ?? '自动选择（文章数量最多的分类）', 'option_none_value' => '0']); ?>
     <?php elseif ($field[1] === 'select'): ?><select id="dh-<?php echo esc_attr($key); ?>" name="dh_options[<?php echo esc_attr($key); ?>]"><?php foreach ($field[2] as $v => $label) { echo '<option value="' . esc_attr($v) . '" ' . selected($v, $value, false) . '>' . esc_html($label) . '</option>'; } ?></select>
     <?php else: ?><input type="<?php echo esc_attr($field[1]); ?>" id="dh-<?php echo esc_attr($key); ?>" name="dh_options[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($value); ?>" <?php if ($field[1] === 'number') { $bounds = dh_setting_number_bounds($key, $field); echo 'min="' . esc_attr($bounds[0]) . '" max="' . esc_attr($bounds[1]) . '"'; } ?>><?php endif; ?>
     </td></tr><?php endforeach; ?></table>

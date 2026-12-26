@@ -3,7 +3,7 @@ Theme Name: 屌软件 Discover
 Theme URI: https://github.com/lemon360/diao-discover
 Author: 屌软件
 Description: 为免费软件与 GitHub 开源项目而设计的轻量发现主题。内置主题设置、SEO、广告、游客推荐、分享、邮件订阅、浏览量及优化安全设置。
-Version: 1.5.11
+Version: 1.5.12
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
@@ -89,3 +89,43 @@ Tags: blog, news, two-columns, three-columns, custom-logo, custom-menu, featured
 .sidebar-category-link:hover h3{color:var(--accent)}
 .sidebar-category-link time{display:block;font-size:11px;line-height:1.5;margin-top:7px;color:var(--muted)}
 .sidebar-category-empty{font-size:12px;color:var(--muted)}
+
+/* Homepage category spotlight */
+.home-story {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 28px;
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: linear-gradient(115deg, var(--warm), var(--surface));
+}
+.home-story > img {
+    width: 41%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: 10px;
+    flex: none;
+}
+.home-story-copy { min-width: 0; overflow-wrap: anywhere; }
+.home-story-meta, .home-story-meta span, .home-story-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+}
+.home-story-meta { color: var(--muted); font-size: 12px; }
+.home-story-meta span { color: var(--accent); font-size: 14px; font-weight: 700; gap: 6px; }
+.home-story h1 { font-size: clamp(21px, 2vw, 30px); line-height: 1.4; margin: 10px 0; }
+.home-story h1 a::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+.home-story h1 a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; }
+.home-story p { font-size: 14px; color: var(--body); line-height: 1.8; margin: 0; }
+.home-story-actions { margin-top: 18px; gap: 20px; font-size: 13px; }
+.home-story-actions a { position: relative; padding: 6px 0; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 680px) {
+    .home-story { display: block; padding: 16px; }
+    .home-story > img { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 16px; }
+}
